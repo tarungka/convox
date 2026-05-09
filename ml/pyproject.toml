@@ -12,6 +12,12 @@ dependencies = [
   "kokoro>=0.7.6",
   "soundfile>=0.12.1",
   "torch>=2.3",
+  # ctranslate2 (used by faster-whisper) is built against CUDA 12, but recent
+  # torch wheels ship CUDA 13 libs. Pin the CUDA 12 cublas/cudnn so STT loads.
+  # stt.py preloads them via ctypes so callers don't need LD_LIBRARY_PATH.
+  "nvidia-cublas-cu12",
+  "nvidia-cudnn-cu12",
+  "scipy>=1.13",
 ]
 
 [project.optional-dependencies]
