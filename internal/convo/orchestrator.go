@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"sync"
 
+	"github.com/tarungopal/livetalk/internal/latency"
 	"github.com/tarungopal/livetalk/internal/openaiclient"
 	"github.com/tarungopal/livetalk/internal/tools"
 	"github.com/tarungopal/livetalk/internal/tts"
@@ -83,6 +84,7 @@ func (o *Orchestrator) bargeIn() {
 }
 
 func (o *Orchestrator) handleTurn(parent context.Context, userText string) {
+	latency.StartTurn()
 	ctx, cancel := context.WithCancel(parent)
 	o.mu.Lock()
 	o.cancelLLM = cancel
@@ -106,8 +108,13 @@ func (o *Orchestrator) handleTurn(parent context.Context, userText string) {
 
 		var sb stringBuilder
 		var calls []openaiclient.ToolCall
+		firstToken := true
 		for tk := range tokens {
 			if tk.Text != "" {
+				if firstToken {
+					latency.Span("openai_first_token")
+					firstToken = false
+				}
 				sb.WriteString(tk.Text)
 			}
 			if tk.ToolCall != nil {
@@ -152,11 +159,16 @@ func (o *Orchestrator) handleTurn(parent context.Context, userText string) {
 
 func (o *Orchestrator) speak(ctx context.Context, text string) {
 	frames, errs := o.d.TTS.Speak(ctx, text, o.d.Voice)
+	first := true
 	for f := range frames {
 		select {
 		case <-ctx.Done():
 			return
 		default:
+		}
+		if first {
+			latency.Span("tts_first_frame")
+			first = false
 		}
 		o.d.Queue.Enqueue(f)
 	}

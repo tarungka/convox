@@ -15,6 +15,7 @@ import (
 	"github.com/tarungopal/livetalk/internal/audio"
 	"github.com/tarungopal/livetalk/internal/calendar"
 	"github.com/tarungopal/livetalk/internal/convo"
+	"github.com/tarungopal/livetalk/internal/latency"
 	"github.com/tarungopal/livetalk/internal/ml"
 	pb "github.com/tarungopal/livetalk/internal/mlpb"
 	"github.com/tarungopal/livetalk/internal/openaiclient"
@@ -113,6 +114,7 @@ func pumpInbound(ctx context.Context, br *twilio.Bridge, r *audio.Router, mlc *m
 			kind := turn.SpeechStart
 			if ev.Kind == pb.VadEvent_SPEECH_END {
 				kind = turn.SpeechEnd
+				latency.Span("vad_speech_end")
 			}
 			tm.OnVad(turn.VadEvent{Kind: kind, Time: ev.TimestampMs})
 			if ev.Kind == pb.VadEvent_SPEECH_END {
@@ -122,6 +124,9 @@ func pumpInbound(ctx context.Context, br *twilio.Bridge, r *audio.Router, mlc *m
 	}()
 	go func() {
 		for r := range sttCh {
+			if r.IsFinal {
+				latency.Span("stt_final")
+			}
 			tm.OnStt(turn.SttEvent{Final: r.IsFinal, Text: r.Text, Time: r.TimestampMs})
 		}
 	}()
@@ -140,6 +145,7 @@ func pumpInbound(ctx context.Context, br *twilio.Bridge, r *audio.Router, mlc *m
 }
 
 func pumpOutbound(ctx context.Context, q *tts.Queue, br *twilio.Bridge) {
+	firstOfTurn := true
 	for f := range q.Out() {
 		select {
 		case <-ctx.Done():
@@ -155,9 +161,16 @@ func pumpOutbound(ctx context.Context, q *tts.Queue, br *twilio.Bridge) {
 			if end > len(ulaw) {
 				end = len(ulaw)
 			}
+			if firstOfTurn {
+				latency.Span("twilio_first_frame_out")
+				firstOfTurn = false
+			}
 			_ = br.SendUlaw(ulaw[i:end])
 			time.Sleep(20 * time.Millisecond)
 		}
+		// Reset between TTS frames; new turns produce gaps that the queue
+		// drain naturally bracket. This is approximate — first-frame-out
+		// will mark the first chunk after each gap.
 	}
 }
 
