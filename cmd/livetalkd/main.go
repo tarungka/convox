@@ -39,7 +39,9 @@ func main() {
 
 	mlAddr := envOr("MLSERVE_ADDR", "localhost:50051")
 	addr := envOr("LIVETALKD_ADDR", ":8080")
-	publicHost := mustEnv("PUBLIC_HOST")
+	// PUBLIC_HOST is only needed when Twilio fetches /twiml. For local-mic dev
+	// (cmd/../ml/local_mic.py) it can be omitted.
+	publicHost := envOr("PUBLIC_HOST", "")
 	openAIKey := mustEnv("OPENAI_API_KEY")
 
 	mlc, err := ml.Dial(mlAddr)
