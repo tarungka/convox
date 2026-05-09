@@ -85,34 +85,41 @@ async def run(args):
 
     try:
         async with websockets.connect(args.url, max_size=2**24) as ws:
-            await ws.send(json.dumps({
-                "event": "connected", "protocol": "Call", "version": "1.0.0",
-            }))
-            await ws.send(json.dumps({
-                "event": "start",
-                "start": {
-                    "streamSid": "MZ_LOCAL", "callSid": "CA_LOCAL",
-                    "mediaFormat": {
-                        "encoding": "audio/x-mulaw",
-                        "sampleRate": SAMPLE_RATE, "channels": 1,
-                    },
-                },
-            }))
-            print("connected. talk!", file=sys.stderr)
-
-            send_task = asyncio.create_task(send_loop(ws, out_q))
-            recv_task = asyncio.create_task(recv_loop(ws, in_buf, in_lock))
             try:
-                await asyncio.gather(send_task, recv_task)
-            except asyncio.CancelledError:
-                pass
+                await ws.send(json.dumps({
+                    "event": "connected", "protocol": "Call", "version": "1.0.0",
+                }))
+                await ws.send(json.dumps({
+                    "event": "start",
+                    "start": {
+                        "streamSid": "MZ_LOCAL", "callSid": "CA_LOCAL",
+                        "mediaFormat": {
+                            "encoding": "audio/x-mulaw",
+                            "sampleRate": SAMPLE_RATE, "channels": 1,
+                        },
+                    },
+                }))
+                print("connected. talk!", file=sys.stderr)
+
+                send_task = asyncio.create_task(send_loop(ws, out_q))
+                recv_task = asyncio.create_task(recv_loop(ws, in_buf, in_lock))
+                try:
+                    await asyncio.gather(send_task, recv_task)
+                except asyncio.CancelledError:
+                    pass
+            finally:
+                try:
+                    await ws.send(json.dumps({"event": "stop", "streamSid": "MZ_LOCAL"}))
+                except Exception:
+                    pass
+    except (ConnectionRefusedError, OSError) as e:
+        print(f"\ncould not connect to {args.url}: {e}", file=sys.stderr)
+        print("is livetalkd running? start it with:", file=sys.stderr)
+        print("  OPENAI_API_KEY=sk-... go run ./cmd/livetalkd", file=sys.stderr)
+        sys.exit(1)
     except KeyboardInterrupt:
         pass
     finally:
-        try:
-            await ws.send(json.dumps({"event": "stop", "streamSid": "MZ_LOCAL"}))
-        except Exception:
-            pass
         mic.stop(); spk.stop()
         print("\nstopped.", file=sys.stderr)
 
