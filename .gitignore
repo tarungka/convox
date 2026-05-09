@@ -9,3 +9,4 @@ node_modules/
 dist/
 *.wav
 !tests/fixtures/audio/*.wav
+!ml/tests/fixtures/*.wav
