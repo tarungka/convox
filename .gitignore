@@ -5,7 +5,6 @@ __pycache__/
 *.pyc
 ml/.venv/
 ml/*_pb2*.py
-internal/mlpb/*.pb.go
 node_modules/
 dist/
 *.wav

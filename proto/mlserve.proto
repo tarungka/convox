@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package livetalk;
+option go_package = "github.com/tarungopal/livetalk/internal/mlpb";
+
+service ML {
+  // Long-lived bidi: client streams 16kHz PCM; server streams VAD events.
+  rpc Vad(stream PcmChunk) returns (stream VadEvent);
+
+  // Long-lived bidi: client streams 16kHz PCM + control; server streams transcripts.
+  rpc Stt(stream SttRequest) returns (stream SttResponse);
+
+  // Per-utterance: one text request; server streams 24kHz PCM until done or cancelled (close stream).
+  rpc Tts(TtsRequest) returns (stream PcmChunk);
+}
+
+message PcmChunk {
+  bytes samples = 1;        // little-endian int16
+  uint32 sample_rate = 2;   // hz, redundant but explicit
+  uint64 timestamp_ms = 3;  // sender-side monotonic
+}
+
+message VadEvent {
+  enum Kind { SPEECH_START = 0; SPEECH_END = 1; }
+  Kind kind = 1;
+  uint64 timestamp_ms = 2;
+}
+
+message SttRequest {
+  oneof payload {
+    PcmChunk audio = 1;
+    SttControl control = 2;
+  }
+}
+
+message SttControl {
+  enum Kind { REQUEST_FINAL = 0; RESET = 1; }
+  Kind kind = 1;
+}
+
+message SttResponse {
+  string text = 1;
+  bool is_final = 2;
+  uint64 timestamp_ms = 3;
+}
+
+message TtsRequest {
+  string text = 1;
+  string voice = 2;  // e.g. "af_bella"
+}
