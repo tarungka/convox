@@ -1,0 +1,22 @@
+[project]
+name = "livetalk-ml"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+  "grpcio>=1.66",
+  "grpcio-tools>=1.66",
+  "protobuf>=5.27",
+  "numpy>=1.26",
+  "faster-whisper>=1.0.3",
+  "silero-vad>=5.1",
+  "kokoro>=0.7.6",
+  "soundfile>=0.12.1",
+  "torch>=2.3",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8.0", "pytest-asyncio>=0.23"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
