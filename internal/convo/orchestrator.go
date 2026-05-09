@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"strings"
 	"sync"
 
 	"github.com/tarungopal/livetalk/internal/eventlog"
@@ -86,6 +87,13 @@ func (o *Orchestrator) bargeIn() {
 }
 
 func (o *Orchestrator) handleTurn(parent context.Context, userText string) {
+	userText = strings.TrimSpace(userText)
+	if userText == "" {
+		// VAD-confirmed silence with no transcript. Don't poison the history
+		// with an empty user message (OpenAI rejects null content).
+		eventlog.Log(latency.CurrentCall(), "", "turn_skipped_empty", nil)
+		return
+	}
 	turnID := latency.StartTurn()
 	eventlog.Log(latency.CurrentCall(), turnID, "turn_started",
 		map[string]any{"user_text": userText})

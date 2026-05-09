@@ -117,6 +117,8 @@ async def run(args):
         print("is livetalkd running? start it with:", file=sys.stderr)
         print("  OPENAI_API_KEY=sk-... go run ./cmd/livetalkd", file=sys.stderr)
         sys.exit(1)
+    except websockets.exceptions.ConnectionClosed as e:
+        print(f"\nlivetalkd closed the connection: {e}", file=sys.stderr)
     except KeyboardInterrupt:
         pass
     finally:
