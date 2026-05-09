@@ -94,9 +94,9 @@ Go's design lets us run every audio path as a goroutine. There is **one goroutin
 
 ```mermaid
 flowchart TD
-    Main[main()] --> SrvGoroutine[HTTP server goroutine]
-    Main --> TurnRun[turn.Manager.Run]
-    Main --> ConvoRun[convo.Orchestrator.Run]
+    Main["main()"] --> SrvGoroutine[HTTP server goroutine]
+    Main --> TurnRun["turn.Manager.Run"]
+    Main --> ConvoRun["convo.Orchestrator.Run"]
     Main --> PumpIn[pumpInbound]
     Main --> PumpOut[pumpOutbound]
     Main --> PumpTurn[pumpTurnEvents]
