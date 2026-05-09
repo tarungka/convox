@@ -15,6 +15,7 @@ import (
 	"github.com/tarungopal/livetalk/internal/audio"
 	"github.com/tarungopal/livetalk/internal/calendar"
 	"github.com/tarungopal/livetalk/internal/convo"
+	"github.com/tarungopal/livetalk/internal/eventlog"
 	"github.com/tarungopal/livetalk/internal/latency"
 	"github.com/tarungopal/livetalk/internal/ml"
 	pb "github.com/tarungopal/livetalk/internal/mlpb"
@@ -43,6 +44,17 @@ func main() {
 	// (cmd/../ml/local_mic.py) it can be omitted.
 	publicHost := envOr("PUBLIC_HOST", "")
 	openAIKey := mustEnv("OPENAI_API_KEY")
+	dbURL := os.Getenv("DATABASE_URL") // optional; if empty, eventlog is no-op
+
+	if err := eventlog.Init(context.Background(), dbURL); err != nil {
+		slog.Error("eventlog init", "err", err)
+		os.Exit(1)
+	}
+	defer eventlog.Close()
+	latency.SetEmitter(func(name string) {
+		eventlog.Log(latency.CurrentCall(), latency.CurrentTurn(),
+			"latency_"+name, nil)
+	})
 
 	mlc, err := ml.Dial(mlAddr)
 	if err != nil {
@@ -114,10 +126,14 @@ func pumpInbound(ctx context.Context, br *twilio.Bridge, r *audio.Router, mlc *m
 	go func() {
 		for ev := range vadCh {
 			kind := turn.SpeechStart
+			kindStr := "vad_speech_start"
 			if ev.Kind == pb.VadEvent_SPEECH_END {
 				kind = turn.SpeechEnd
+				kindStr = "vad_speech_end"
 				latency.Span("vad_speech_end")
 			}
+			eventlog.Log(latency.CurrentCall(), latency.CurrentTurn(),
+				kindStr, map[string]any{"ts_ms": ev.TimestampMs})
 			tm.OnVad(turn.VadEvent{Kind: kind, Time: ev.TimestampMs})
 			if ev.Kind == pb.VadEvent_SPEECH_END {
 				_ = requestFinal()
@@ -126,9 +142,13 @@ func pumpInbound(ctx context.Context, br *twilio.Bridge, r *audio.Router, mlc *m
 	}()
 	go func() {
 		for r := range sttCh {
+			kindStr := "stt_partial"
 			if r.IsFinal {
+				kindStr = "stt_final"
 				latency.Span("stt_final")
 			}
+			eventlog.Log(latency.CurrentCall(), latency.CurrentTurn(),
+				kindStr, map[string]any{"text": r.Text, "ts_ms": r.TimestampMs})
 			tm.OnStt(turn.SttEvent{Final: r.IsFinal, Text: r.Text, Time: r.TimestampMs})
 		}
 	}()

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"sync"
 
+	"github.com/tarungopal/livetalk/internal/eventlog"
 	"github.com/tarungopal/livetalk/internal/latency"
 	"github.com/tarungopal/livetalk/internal/openaiclient"
 	"github.com/tarungopal/livetalk/internal/tools"
@@ -69,6 +70,7 @@ func (o *Orchestrator) Run(ctx context.Context) {
 }
 
 func (o *Orchestrator) bargeIn() {
+	eventlog.Log(latency.CurrentCall(), latency.CurrentTurn(), "barge_in", nil)
 	o.mu.Lock()
 	cancel := o.cancelLLM
 	o.mu.Unlock()
@@ -84,7 +86,9 @@ func (o *Orchestrator) bargeIn() {
 }
 
 func (o *Orchestrator) handleTurn(parent context.Context, userText string) {
-	latency.StartTurn()
+	turnID := latency.StartTurn()
+	eventlog.Log(latency.CurrentCall(), turnID, "turn_started",
+		map[string]any{"user_text": userText})
 	ctx, cancel := context.WithCancel(parent)
 	o.mu.Lock()
 	o.cancelLLM = cancel
@@ -128,6 +132,8 @@ func (o *Orchestrator) handleTurn(parent context.Context, userText string) {
 		}
 
 		text := sb.String()
+		eventlog.Log(latency.CurrentCall(), latency.CurrentTurn(),
+			"llm_response", map[string]any{"text": text, "tool_calls": len(calls)})
 		assistantMsg := openaiclient.Message{Role: "assistant", Content: text}
 		assistantMsg.ToolCalls = calls
 		o.mu.Lock()
@@ -143,10 +149,14 @@ func (o *Orchestrator) handleTurn(parent context.Context, userText string) {
 		}
 
 		for _, c := range calls {
+			eventlog.Log(latency.CurrentCall(), latency.CurrentTurn(),
+				"tool_call", map[string]any{"name": c.Function.Name, "args": c.Function.Arguments})
 			result, err := o.d.Tools.Dispatch(ctx, c.Function.Name, json.RawMessage(c.Function.Arguments))
 			if err != nil {
 				result = `{"error":"` + err.Error() + `"}`
 			}
+			eventlog.Log(latency.CurrentCall(), latency.CurrentTurn(),
+				"tool_result", map[string]any{"name": c.Function.Name, "result": result})
 			o.mu.Lock()
 			o.history = append(o.history, openaiclient.Message{
 				Role: "tool", Name: c.Function.Name,

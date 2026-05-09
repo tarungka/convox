@@ -14,6 +14,8 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/tarungopal/livetalk/internal/audio"
+	"github.com/tarungopal/livetalk/internal/eventlog"
+	"github.com/tarungopal/livetalk/internal/latency"
 )
 
 type Config struct {
@@ -117,6 +119,9 @@ func (b *Bridge) serveMedia(w http.ResponseWriter, r *http.Request) {
 		case "start":
 			if in.Start != nil {
 				b.streamSid = in.Start.StreamSid
+				latency.SetCall(in.Start.CallSid)
+				eventlog.Log(in.Start.CallSid, "", "call_started",
+					map[string]any{"stream_sid": in.Start.StreamSid})
 			}
 		case "media":
 			if in.Media == nil {
@@ -132,6 +137,7 @@ func (b *Bridge) serveMedia(w http.ResponseWriter, r *http.Request) {
 			fmt.Sscanf(in.Media.Timestamp, "%d", &ts)
 			b.inbound <- Frame{PCM16k: pcm16, Timestamp: ts}
 		case "stop":
+			eventlog.Log(latency.CurrentCall(), "", "call_ended", nil)
 			return
 		}
 	}

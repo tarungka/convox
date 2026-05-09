@@ -9,7 +9,10 @@ import (
 	"time"
 )
 
-var current atomic.Pointer[string]
+var (
+	current     atomic.Pointer[string]
+	currentCall atomic.Pointer[string]
+)
 
 // StartTurn sets a fresh turn ID and returns it. Called when the orchestrator
 // begins processing a user turn.
@@ -27,13 +30,31 @@ func CurrentTurn() string {
 	return ""
 }
 
-// Span emits a single log line. Use to mark important moments in a turn.
-//
-//	latency.Span("openai_first_token")
+// SetCall remembers the current call's identifier (e.g. Twilio CallSid).
+func SetCall(id string) { currentCall.Store(&id) }
+
+// CurrentCall returns the active call ID, or "".
+func CurrentCall() string {
+	if p := currentCall.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
+
+// Span emits a latency marker. Logged via slog AND persisted via eventlog so
+// SQL queries on the events table can derive timings.
 func Span(name string) {
 	slog.Info("latency_span",
 		"span", name, "turn_id", CurrentTurn(), "ts_ms", time.Now().UnixMilli())
+	emit(name)
 }
+
+// emit is set by main wiring to avoid an import cycle latency -> eventlog.
+var emit = func(name string) {}
+
+// SetEmitter wires a callback that latency calls in addition to slog. Used by
+// main to bridge into eventlog.
+func SetEmitter(fn func(name string)) { emit = fn }
 
 func newID() string {
 	b := make([]byte, 4)
